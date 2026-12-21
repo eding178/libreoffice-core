@@ -209,8 +209,11 @@ void ScRecursionHelper::IncDepComputeLevel()
 
 void ScRecursionHelper::DecDepComputeLevel()
 {
+    assert(nDependencyComputationLevel > 0);
     --nDependencyComputationLevel;
-    bAbortingDependencyComputation = false;
+    // Outer interpreters must also discard results based on the unfinished dependency.
+    if (!nDependencyComputationLevel)
+        bAbortingDependencyComputation = false;
 }
 
 void ScRecursionHelper::AddTemporaryGroupCell(ScFormulaCell* cell)

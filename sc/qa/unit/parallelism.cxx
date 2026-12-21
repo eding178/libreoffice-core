@@ -12,10 +12,14 @@
 
 #include "helper/qahelper.hxx"
 
+#include <calcconfig.hxx>
 #include <document.hxx>
+#include <formulacell.hxx>
 #include <formulagroup.hxx>
+#include <scopetools.hxx>
 
 #include <officecfg/Office/Calc.hxx>
+#include <test/commontesttools.hxx>
 #include <unotools/syslocaleoptions.hxx>
 
 using namespace sc;
@@ -126,6 +130,74 @@ CPPUNIT_TEST_FIXTURE(ScParallelismTest, testTdf167636)
     CPPUNIT_ASSERT_DOUBLES_EQUAL(650.0, pDoc->GetValue(3, 5, 0), 1e-10);
     // D7 = 7 * 60 = 420
     CPPUNIT_ASSERT_DOUBLES_EQUAL(420.0, pDoc->GetValue(3, 6, 0), 1e-10);
+}
+
+// Use the const overload so a second calculation cannot hide an incorrect result
+// from import. GetValue alone would not distinguish a numeric zero from an error.
+static void assertStoredValue(const ScDocument& rDoc, const ScAddress& rPos, double fExpected)
+{
+    const ScFormulaCell* pCell = rDoc.GetFormulaCell(rPos);
+    CPPUNIT_ASSERT_MESSAGE(print(rPos), pCell);
+    const auto aResult = pCell->GetResult();
+    CPPUNIT_ASSERT_EQUAL_MESSAGE(print(rPos), FormulaError::NONE, aResult.mnError);
+    CPPUNIT_ASSERT_EQUAL_MESSAGE(print(rPos), sc::FormulaResultValue::Value, aResult.meType);
+    CPPUNIT_ASSERT_EQUAL_MESSAGE(print(rPos), fExpected, aResult.mfValue);
+}
+
+CPPUNIT_TEST_FIXTURE(ScParallelismTest, testTdf174266)
+{
+    ScopedConfigValue<officecfg::Office::Calc::Formula::Load::OOXMLRecalcMode> aRecalc(
+        RECALC_ALWAYS);
+    createScDoc("xlsx/tdf174266-174267.xlsx");
+    const ScDocument& rDoc = *getScDoc();
+    for (SCROW nRow = 1; nRow <= 100; ++nRow)
+    {
+        // A2 is 5, then each row takes its input from the previous row's result.
+        // The extra column in the MIN and MAX sheets nests the dependency checks.
+        assertStoredValue(rDoc, ScAddress(3, nRow, 0), 5.0);
+        assertStoredValue(rDoc, ScAddress(4, nRow, 2), 5.0);
+        assertStoredValue(rDoc, ScAddress(4, nRow, 3), 5.0);
+    }
+}
+
+CPPUNIT_TEST_FIXTURE(ScParallelismTest, testTdf174267)
+{
+    ScopedConfigValue<officecfg::Office::Calc::Formula::Load::OOXMLRecalcMode> aRecalc(
+        RECALC_ALWAYS);
+    createScDoc("xlsx/tdf174266-174267.xlsx");
+    const ScDocument& rDoc = *getScDoc();
+    // MIN(B2,C2) ignores the two empty strings.
+    for (SCROW nRow = 1; nRow <= 100; ++nRow)
+        assertStoredValue(rDoc, ScAddress(3, nRow, 1), 0.0);
+}
+
+CPPUNIT_TEST_FIXTURE(ScParallelismTest, testCircularReferencesInFormulaGroups)
+{
+    createScDoc();
+    ScDocument& rDoc = *getScDoc();
+    sc::AutoCalcSwitch aAutoCalc(rDoc, false);
+    // Unlike the previous-row references in tdf#174266, each pair of cells here
+    // really is circular. Falling back to scalar calculation must report this.
+    for (SCROW nRow = 0; nRow < 100; ++nRow)
+    {
+        const OUString aRow = OUString::number(nRow + 1);
+        rDoc.SetFormula(ScAddress(0, nRow, 0), "=B" + aRow + "-1",
+                        formula::FormulaGrammar::GRAM_NATIVE_UI);
+        rDoc.SetFormula(ScAddress(1, nRow, 0), "=A" + aRow + "+1",
+                        formula::FormulaGrammar::GRAM_NATIVE_UI);
+    }
+    getScDocShell()->DoHardRecalc();
+    ScFormulaCell* pB1 = rDoc.GetFormulaCell(ScAddress(1, 0, 0));
+    CPPUNIT_ASSERT(pB1);
+    CPPUNIT_ASSERT_EQUAL(FormulaError::CircularReference, pB1->GetErrCode());
+
+    // Break only the first cycle. The next row must still report a circular reference.
+    rDoc.SetValue(0, 0, 0, 5.0);
+    getScDocShell()->DoHardRecalc();
+    CPPUNIT_ASSERT_EQUAL(6.0, rDoc.GetValue(1, 0, 0));
+    ScFormulaCell* pB2 = rDoc.GetFormulaCell(ScAddress(1, 1, 0));
+    CPPUNIT_ASSERT(pB2);
+    CPPUNIT_ASSERT_EQUAL(FormulaError::CircularReference, pB2->GetErrCode());
 }
 
 CPPUNIT_PLUGIN_IMPLEMENT();
