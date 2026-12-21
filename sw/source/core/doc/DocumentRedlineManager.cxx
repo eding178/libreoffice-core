@@ -2067,10 +2067,16 @@ void DocumentRedlineManager::PreAppendDeleteRedline(AppendRedlineContext& rCtx)
 
     case RedlineType::Insert:
     {
+        // Writerfilter restores w:del inside w:ins without deleting any text.
+        // Cancelling these redlines for the same author would expose deleted text.
+        const bool bImportedNestedDelete
+            = !rCtx.bCallDelete && m_rDoc.IsInWriterfilterImport()
+              && (rCtx.eCmpPos == SwComparePosition::Equal
+                  || rCtx.eCmpPos == SwComparePosition::Inside);
         // b62341295: Do not throw away redlines
         // even if they are not allowed to be combined
         RedlineFlags eOld = GetRedlineFlags();
-        if( !( eOld & RedlineFlags::DontCombineRedlines ) &&
+        if( !bImportedNestedDelete && !( eOld & RedlineFlags::DontCombineRedlines ) &&
             rCtx.pRedl->IsOwnRedline( *rCtx.pNewRedl ) &&
             // tdf#116084 tdf#121176 don't combine anonymized deletion
             // and anonymized insertion, i.e. with the same dummy timestamp

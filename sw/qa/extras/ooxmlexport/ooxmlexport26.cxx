@@ -641,6 +641,38 @@ CPPUNIT_TEST_FIXTURE(Test, testTdf121176_anonymized)
     CPPUNIT_ASSERT_EQUAL(sAuthor, sAuthor2);
 }
 
+CPPUNIT_TEST_FIXTURE(Test, testNestedDatedRevisionsBySameAuthor)
+{
+    createSwDoc("nested-revision-same-author.docx");
+    saveAndReload(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseExport(u"word/document.xml"_ustr);
+
+    // Both changes have a real timestamp. Previously X became ordinary text.
+    assertXPathContent(pXmlDoc, "//w:p[1]/w:ins/w:del/w:r/w:delText", u"X");
+    assertXPath(pXmlDoc, "//w:p[1]/w:ins", "author", u"Reviewer");
+    assertXPath(pXmlDoc, "//w:p[1]/w:ins/w:del", "author", u"Reviewer");
+    assertXPath(pXmlDoc, "//w:p[1]/w:ins", "date", u"2025-01-01T10:00:00Z");
+    assertXPath(pXmlDoc, "//w:p[1]/w:ins/w:del", "date", u"2025-01-01T11:00:00Z");
+    // The third paragraph deletes only the middle of an insertion.
+    assertXPath(pXmlDoc, "//w:p[3]//w:delText", 1);
+    assertXPathContent(pXmlDoc, "//w:p[3]/w:ins/w:del/w:r/w:delText", u"W");
+
+    dispatchCommand(mxComponent, u".uno:AcceptAllTrackedChanges"_ustr, {});
+    getParagraph(1, u"AB"_ustr);
+    getParagraph(2, u"Y/"_ustr);
+    getParagraph(3, u"CDEF"_ustr);
+}
+
+CPPUNIT_TEST_FIXTURE(Test, testRejectNestedDatedRevisionsBySameAuthor)
+{
+    createSwDoc("nested-revision-same-author.docx");
+    saveAndReload(TestFilter::DOCX);
+    dispatchCommand(mxComponent, u".uno:RejectAllTrackedChanges"_ustr, {});
+    getParagraph(1, u"AB"_ustr);
+    getParagraph(2, u"/Z"_ustr);
+    getParagraph(3, u"CF"_ustr);
+}
+
 CPPUNIT_TEST_FIXTURE(Test, testTdf128913)
 {
     createSwDoc("tdf128913.docx");
