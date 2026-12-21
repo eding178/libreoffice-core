@@ -168,12 +168,14 @@ void initFromCell(
 
     if (rCell.hasError())
     {
-        if (ScGlobal::IsValidOOXMLError(rCell.getFormula()->GetErrCode()))
+        const FormulaError eError = rCell.getFormula()->GetErrCode();
+        if (ScGlobal::IsValidOOXMLError(eError))
             rData.SetErrorStringInterned(
-                internString(rStrPool, rDoc.GetString(rPos.Col(), rPos.Row(), rPos.Tab())));
+                internString(rStrPool, rDoc.GetString(rPos.Col(), rPos.Row(), rPos.Tab())), eError);
         else
             rData.SetErrorStringInterned(
-                internString(rStrPool, ScGlobal::GetErrorString(FormulaError::NotAvailable)));
+                internString(rStrPool, ScGlobal::GetErrorString(FormulaError::NotAvailable)),
+                FormulaError::NotAvailable);
     }
     else if (rCell.hasNumeric())
     {

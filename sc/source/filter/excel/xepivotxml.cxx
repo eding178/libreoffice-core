@@ -564,7 +564,7 @@ void XclExpXmlPivotCaches::SavePivotCacheXml( XclExpXmlStream& rStrm, const Entr
                     break;
                     case ScDPItemData::Error:
                         pDefStrm->singleElement(XML_e,
-                            XML_v, rItem.GetString().toUtf8());
+                            XML_v, XclXmlUtils::GetErrorString(rItem.GetErrorCode()));
                     break;
                     case ScDPItemData::GroupValue: // Should not happen here!
                     case ScDPItemData::RangeStart:

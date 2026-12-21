@@ -28,6 +28,8 @@
 #include <queryentry.hxx>
 #include <queryparam.hxx>
 #include <rtl/string.hxx>
+#include <comphelper/scopeguard.hxx>
+#include <formula/FormulaCompiler.hxx>
 
 #include <com/sun/star/sheet/DataPilotFieldOrientation.hpp>
 #include <com/sun/star/sheet/DataPilotFieldGroupBy.hpp>
@@ -2248,6 +2250,43 @@ CPPUNIT_TEST_FIXTURE(ScPivotTableFiltersTest, testTdf123923)
 
     assertXPath(pTable, "/x:pivotCacheDefinition/x:cacheFields/x:cacheField[1]/x:sharedItems/x:e",
                 "v", u"#REF!");
+}
+
+CPPUNIT_TEST_FIXTURE(ScPivotTableFiltersTest, testTdf168727)
+{
+    createScDoc("ods/pivot-table-err-in-cache.ods");
+    ScDocument* pDoc = getScDoc();
+    pDoc->SetFormula(ScAddress(0, 1, 0), u"=NA()"_ustr, formula::FormulaGrammar::GRAM_ENGLISH);
+    pDoc->SetTextCell(ScAddress(1, 1, 0), u"#NV"_ustr);
+    // Drop the old cache before exporting the changed source range.
+    saveAndReload(TestFilter::ODS);
+
+    // Simulate the German error label even on builders without a German language pack.
+    using Compiler = formula::FormulaCompiler;
+    auto xOriginal = std::make_shared<Compiler::OpCodeMap>(ocLastOpcodeId + 1, true,
+                                                           formula::FormulaGrammar::GRAM_NATIVE_UI);
+    auto xLocalized = std::make_shared<Compiler::OpCodeMap>(ocLastOpcodeId + 1, true,
+                                                            formula::FormulaGrammar::GRAM_NATIVE_UI);
+    for (sal_uInt16 i = 1; i <= ocLastOpcodeId; ++i)
+    {
+        const auto eOp = static_cast<OpCode>(i);
+        const OUString& rSymbol = Compiler::GetNativeSymbol(eOp);
+        if (rSymbol.isEmpty())
+            continue;
+        xOriginal->putOpCode(rSymbol, eOp, nullptr);
+        xLocalized->putOpCode(eOp == ocErrNA ? u"#NV"_ustr : rSymbol, eOp, nullptr);
+    }
+    comphelper::ScopeGuard aRestore([&] { Compiler::SetNativeSymbols(xOriginal); });
+    Compiler::SetNativeSymbols(xLocalized);
+
+    CPPUNIT_ASSERT_EQUAL(u"#NV"_ustr, getScDoc()->GetString(0, 1, 0));
+    save(TestFilter::XLSX);
+    xmlDocUniquePtr pTable = parseExport(u"xl/pivotCache/pivotCacheDefinition1.xml"_ustr);
+    CPPUNIT_ASSERT(pTable);
+    assertXPath(pTable, "/x:pivotCacheDefinition/x:cacheFields/x:cacheField[1]/x:sharedItems/x:e",
+                "v", u"#N/A");
+    assertXPath(pTable, "/x:pivotCacheDefinition/x:cacheFields/x:cacheField[2]/x:sharedItems/x:s",
+                "v", u"#NV");
 }
 
 CPPUNIT_TEST_FIXTURE(ScPivotTableFiltersTest, testTdf123939)
