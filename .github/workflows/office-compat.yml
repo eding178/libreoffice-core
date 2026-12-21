@@ -1,0 +1,125 @@
+name: Word and Excel compatibility
+
+"on":
+  push:
+    branches: [compat/word-excel]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC: clang-18
+      CXX: clang++-18
+      PYTHON: /usr/bin/python3
+      LANG: en_US.UTF-8
+      TZ: UTC
+    steps:
+      - name: Prepare the hosted runner
+        run: |
+          mkdir -p "$RUNNER_TEMP/office-logs"
+          echo "CHECK_DEADLINE=$(($(date +%s) + 350 * 60))" >> "$GITHUB_ENV"
+          # Recover space for the source tree, external libraries and PCH files.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h "$GITHUB_WORKSPACE" | tee "$RUNNER_TEMP/office-logs/disk.log"
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install Ubuntu build and test dependencies
+        run: |
+          # Ubuntu Noble uses deb822 sources. Enable source packages for build-dep.
+          sources=/etc/apt/sources.list.d/ubuntu.sources
+          if [[ -f "$sources" ]]; then
+            sudo sed -i -E 's/^Types:[[:space:]]+deb[[:space:]]*$/Types: deb deb-src/' "$sources"
+          else
+            sudo sed -i -E 's/^# *deb-src /deb-src /' /etc/apt/sources.list
+          fi
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 build-dep -y --no-install-recommends libreoffice
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            clang-18 lld-18 gperf nasm meson ninja-build python3-dev python3-venv python3-lxml \
+            openjdk-17-jdk junit4 ant libicu-dev libcairo2-dev libgtk-3-dev \
+            libfontconfig-dev libnss3-dev libxt-dev libxrandr-dev xauth xvfb dbus-x11 \
+            poppler-utils fontconfig fonts-liberation2 fonts-crosextra-carlito
+          sudo apt-get clean
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          df -h "$GITHUB_WORKSPACE" | tee -a "$RUNNER_TEMP/office-logs/disk.log"
+
+      - name: Configure LibreOffice
+        run: |
+          ./autogen.sh \
+            --with-parallelism=4 --enable-pch=base --enable-ld=lld \
+            --disable-optimized --disable-symbols --disable-werror --disable-ccache \
+            --disable-compiler-plugins --disable-odk --without-dotnet \
+            --without-help --without-myspell-dicts --with-fonts \
+            --enable-python=system --with-jdk-home=/usr/lib/jvm/java-17-openjdk-amd64 \
+            --with-system-icu --with-system-cairo \
+            2>&1 | tee "$RUNNER_TEMP/office-logs/configure.log"
+
+      - name: Build LibreOffice
+        id: build
+        timeout-minutes: 285
+        run: |
+          make build -j4 2>&1 | tee "$RUNNER_TEMP/office-logs/build.log"
+          test -x instdir/program/soffice
+
+      - name: Run Calc and Writer regression tests
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        run: |
+          # A single gbuild process shares the four slots across all six targets.
+          xvfb-run -a make -r -s -f Makefile.gbuild -k -j4 \
+            CppunitTest_sc_parallelism CppunitTest_sc_ucalc_parallelism \
+            CppunitTest_sc_ucalc_formula2 CppunitTest_sc_pivottable_filters_test \
+            CppunitTest_sw_ooxmlexport26 CppunitTest_sw_layoutwriter6 \
+            2>&1 | tee "$RUNNER_TEMP/office-logs/regressions.log"
+
+      - name: Check Office document round trips
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 15
+        run: |
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/office-venv"
+          source "$RUNNER_TEMP/office-venv/bin/activate"
+          python -m pip install -r bin/office-compat/requirements.txt
+          python bin/office-compat/run.py --soffice "$PWD/instdir/program/soffice" \
+            --out "$RUNNER_TEMP/office-results" 2>&1 | tee "$RUNNER_TEMP/office-logs/roundtrip.log"
+
+      - name: Run the complete LibreOffice check target
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          # Leave ten minutes for diagnostics if the hosted runner reaches its limit.
+          remaining=$((CHECK_DEADLINE - $(date +%s)))
+          test "$remaining" -gt 0
+          timeout --kill-after=60s "${remaining}s" xvfb-run -a make -k -j4 check \
+            2>&1 | tee "$RUNNER_TEMP/office-logs/check.log"
+
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          df -h "$GITHUB_WORKSPACE" | tee -a "$RUNNER_TEMP/office-logs/disk.log"
+          if [[ -f config.log ]]; then cp config.log "$RUNNER_TEMP/office-logs/"; fi
+          if [[ -d workdir ]]; then
+            find workdir -type f -name '*.log' -path '*Test/*' \
+              -exec cp --parents -t "$RUNNER_TEMP/office-logs" {} +
+          fi
+
+      - name: Upload build logs, test logs and compatibility reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: office-compat-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/office-logs/
+            ${{ runner.temp }}/office-results/**/*.json
+            ${{ runner.temp }}/office-results/junit.xml
