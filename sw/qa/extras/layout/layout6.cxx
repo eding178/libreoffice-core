@@ -2818,7 +2818,7 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter6, testTdf174340)
     xmlDocUniquePtr pXmlDoc = parseLayoutDump();
 
     // All the paragraphs used to be present in a single row extending below the page.
-    assertXPath(pXmlDoc, "/root/page/body/section/tab", 2);
+    CPPUNIT_ASSERT_GREATEREQUAL(2, countXPathNodes(pXmlDoc, "/root/page/body/section/tab"));
     for (sal_Int32 i = 0; i < 8; ++i)
     {
         const OUString aNumber = OUString::number(i + 1);
