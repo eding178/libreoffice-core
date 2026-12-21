@@ -1866,10 +1866,10 @@ bool ScFormulaCell::Interpret(SCROW nStartOffset, SCROW nEndOffset)
                 rDocument.DecInterpretLevel();
                 return bGroupInterpreted;
             }
-            // Dependency calc inside InterpretFormulaGroup() failed due to
-            // detection of a cycle and there are parent FG's in the cycle.
-            // Skip InterpretTail() in such cases, only run InterpretTail for the "cycle-starting" FG
-            if (!bPartOfCycleBefore && bPartOfCycleAfter && rRecursionHelper.AnyParentFGInCycle())
+            // Defer to the caller only while it is still checking dependencies.
+            // A scalar read needs this cell's result even if the groups form a cycle.
+            if (rRecursionHelper.GetDepComputeLevel() && !bPartOfCycleBefore && bPartOfCycleAfter
+                && rRecursionHelper.AnyParentFGInCycle())
             {
                 rDocument.DecInterpretLevel();
                 return bGroupInterpreted;

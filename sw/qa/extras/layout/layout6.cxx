@@ -2810,6 +2810,31 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter6, testTdf173897)
                 "expand", u"06.2026");
 }
 
+CPPUNIT_TEST_FIXTURE(SwLayoutWriter6, testTdf174340)
+{
+    // One row in a continuous section. Both cells need to continue on the next page.
+    createSwDoc("tdf174340.fodt");
+    saveAndReload(TestFilter::DOCX);
+    xmlDocUniquePtr pXmlDoc = parseLayoutDump();
+
+    // All the paragraphs used to be present in a single row extending below the page.
+    assertXPath(pXmlDoc, "/root/page/body/section/tab", 2);
+    for (sal_Int32 i = 0; i < 8; ++i)
+    {
+        const OUString aNumber = OUString::number(i + 1);
+        CPPUNIT_ASSERT_EQUAL(
+            OUString(u"A"_ustr + aNumber),
+            getXPath(pXmlDoc, "/root/page/body/section/tab/row/cell[1]/txt/SwParaPortion/"
+                              "SwLineLayout[1]",
+                     8, i, "portion"));
+        CPPUNIT_ASSERT_EQUAL(
+            OUString(u"B"_ustr + aNumber),
+            getXPath(pXmlDoc, "/root/page/body/section/tab/row/cell[2]/txt/SwParaPortion/"
+                              "SwLineLayout[1]",
+                     8, i, "portion"));
+    }
+}
+
 } // end of anonymous namespace
 
 CPPUNIT_PLUGIN_IMPLEMENT();

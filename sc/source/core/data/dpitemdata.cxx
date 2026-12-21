@@ -75,7 +75,7 @@ ScDPItemData::ScDPItemData() :
     mfValue(0.0), meType(Empty), mbStringInterned(false) {}
 
 ScDPItemData::ScDPItemData(const ScDPItemData& r) :
-    meType(r.meType), mbStringInterned(r.mbStringInterned)
+    meType(r.meType), mbStringInterned(r.mbStringInterned), meErrorCode(r.meErrorCode)
 {
     switch (r.meType)
     {
@@ -178,10 +178,11 @@ void ScDPItemData::SetRangeLast()
     meType = RangeStart;
 }
 
-void ScDPItemData::SetErrorStringInterned( rtl_uString* pS )
+void ScDPItemData::SetErrorStringInterned( rtl_uString* pS, FormulaError eError )
 {
     SetStringInterned(pS);
     meType = Error;
+    meErrorCode = eError;
 }
 
 bool ScDPItemData::IsCaseInsEqual(const ScDPItemData& r) const
@@ -238,6 +239,7 @@ ScDPItemData& ScDPItemData::operator= (const ScDPItemData& r)
 {
     DisposeString();
     meType = r.meType;
+    meErrorCode = r.meErrorCode;
     switch (r.meType)
     {
         case String:

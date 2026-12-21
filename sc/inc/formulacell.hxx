@@ -373,6 +373,12 @@ public:
     formula::FormulaTokenRef CloneRawResultToken() const;
     const ScMatrix* GetMatrix();
     SC_DLLPUBLIC bool GetMatrixOrigin( const ScDocument& rDoc, ScAddress& rPos ) const;
+    bool IsMatrixReferenceTo(const ScAddress& rOrigin) const
+    {
+        ScAddress aOwner;
+        return cMatrixFlag == ScMatrixMode::Reference && GetMatrixOrigin(rDocument, aOwner)
+               && aOwner == rOrigin;
+    }
     void            GetResultDimensions( SCSIZE& rCols, SCSIZE& rRows );
     sc::MatrixEdge  GetMatrixEdge( const ScDocument& rDoc, ScAddress& rOrgPos ) const;
     SC_DLLPUBLIC FormulaError GetErrCode();   // interpret first if necessary

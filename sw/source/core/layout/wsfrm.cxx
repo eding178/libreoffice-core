@@ -3084,18 +3084,28 @@ SwTwips SwLayoutFrame::ShrinkFrame( SwTwips nDist, bool bTst, bool bInfo )
             }
         }
 
-        // A table frame may have grown beyond its parent frame after
-        // RemoveFollowFlowLine(), which is a problem in case the parent is a
-        // section: prevent shrinking the section smaller than the contained
-        // table.
-        if (IsTabFrame()
-            && static_cast<SwTabFrame*>(this)->IsRebuildLastLine()
-            && pToShrink == GetUpper()
-            && pToShrink->IsSctFrame()) // not required for page body, unsure about others
+        // A table may have grown beyond its parent after RemoveFollowFlowLine().
+        // When rebuilding the last row, do not shrink a section below the table.
+        const SwTabFrame* pSplitTable = nullptr;
+        if (IsTabFrame() && pToShrink && pToShrink->IsSctFrame())
+        {
+            const auto* pTab = static_cast<const SwTabFrame*>(this);
+            if (pTab->IsRebuildLastLine())
+                pSplitTable = pTab;
+            else if (const SwFrame* pPrev = GetPrev(); pPrev && pPrev->IsTabFrame())
+            {
+                // tdf#174340: When two cells flow into the follow, its row can shrink
+                // while both tables still share a section. Only the master will stay.
+                const auto* pMaster = static_cast<const SwTabFrame*>(pPrev);
+                if (pMaster->GetFollow() == pTab && pMaster->IsRebuildLastLine())
+                    pSplitTable = pMaster;
+            }
+        }
+        if (pSplitTable)
         {
             SwTwips nUpperMin{0};
             for (SwFrame const* pFrame = pToShrink->GetLower();
-                 pFrame != GetNext(); pFrame = pFrame->GetNext())
+                 pFrame != pSplitTable->GetNext(); pFrame = pFrame->GetNext())
             {
                 nUpperMin += aRectFnSet.GetHeight(pFrame->getFrameArea());
             }

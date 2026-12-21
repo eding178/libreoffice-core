@@ -266,12 +266,10 @@ bool ScDocument::IsMatrixSpillBlocked(const ScRange& rRange,
                 continue; // inside the already-declared sub-range
             ScRefCellValue aCell(const_cast<ScDocument&>(*this),
                                  ScAddress(nCol, nRow, rOrigin.Tab()));
-            // A reference cell already belongs to a matrix - it's never a
-            // foreign blocker. This also lets the spill check recover when
-            // Undo restores reference cells inside a now collapsed master,
-            // which should re-expand on the next reconciliation.
+            // Undo can restore references before their own master re-expands.
+            // A reference belonging to a different master still occupies the cell.
             if (aCell.getType() == CELLTYPE_FORMULA
-                && aCell.getFormula()->GetMatrixFlag() == ScMatrixMode::Reference)
+                && aCell.getFormula()->IsMatrixReferenceTo(rOrigin))
                 continue;
             if (!aCell.isEmpty())
                 return true;
@@ -297,31 +295,7 @@ std::vector<ScAddress> ScDocument::CollectExpandedDynamicArraysInRange(
 
 bool ScDocument::HasMatrixBlocker(const ScRange& rRange) const
 {
-    const ScAddress& rOrigin = rRange.aStart;
-    for (SCCOL nColumn = rRange.aStart.Col(); nColumn <= rRange.aEnd.Col(); ++nColumn)
-    {
-        for (SCROW nRow = rRange.aStart.Row(); nRow <= rRange.aEnd.Row(); ++nRow)
-        {
-            if (nColumn == rOrigin.Col() && nRow == rOrigin.Row())
-                continue;
-            ScRefCellValue aCell(const_cast<ScDocument&>(*this),
-                                 ScAddress(nColumn, nRow, rOrigin.Tab()));
-            if (aCell.getType() == CELLTYPE_FORMULA
-                && aCell.getFormula()->GetMatrixFlag() == ScMatrixMode::Reference)
-            {
-                // Skip only this matrix's own reference cells. A reference
-                // cell belonging to a different matrix is a real blocker.
-                ScAddress aRefOrigin;
-                if (aCell.getFormula()->GetMatrixOrigin(*this, aRefOrigin)
-                    && aRefOrigin == rOrigin)
-                    continue;
-                return true;
-            }
-            if (!aCell.isEmpty())
-                return true;
-        }
-    }
-    return false;
+    return IsMatrixSpillBlocked(rRange);
 }
 
 void ScDocument::InsertMatrixFormula(SCCOL nCol1, SCROW nRow1,
@@ -499,8 +473,19 @@ void ScDocument::ResizeMatrixFormula(const ScAddress& rOrigin, SCCOL nNewCols, S
     if (!pTab)
         return;
 
-    // Update the matrix dimensions on the origin cell.
-    pOrigin->SetMatColsRows(nNewCols, nNewRows);
+    // Two deferred expansions can both see an empty intersection during
+    // evaluation. Recheck before materialising either result in the grid.
+    const ScRange aRequestedRange(nOriginColumn, nOriginRow, nTab, nOriginColumn + nNewCols - 1,
+                                  nOriginRow + nNewRows - 1, nTab);
+    if ((nNewCols > nOldCols || nNewRows > nOldRows)
+        && IsMatrixSpillBlocked(aRequestedRange, nOldCols, nOldRows))
+    {
+        pOrigin->MarkAsSpilled();
+        nNewCols = 1;
+        nNewRows = 1;
+    }
+    else
+        pOrigin->SetMatColsRows(nNewCols, nNewRows);
 
     // Clear reference cells that now fall outside the new matrix area.
     if (nNewCols < nOldCols || nNewRows < nOldRows)
@@ -513,7 +498,9 @@ void ScDocument::ResizeMatrixFormula(const ScAddress& rOrigin, SCCOL nNewCols, S
             {
                 if (nColumn < nOriginColumn + nNewCols && nRow < nOriginRow + nNewRows)
                     continue; // still inside the new matrix area
-                DeleteAreaTab(nColumn, nRow, nColumn, nRow, nTab, InsertDeleteFlags::ALL);
+                const ScFormulaCell* pRef = GetFormulaCell(ScAddress(nColumn, nRow, nTab));
+                if (pRef && pRef->IsMatrixReferenceTo(rOrigin))
+                    DeleteAreaTab(nColumn, nRow, nColumn, nRow, nTab, InsertDeleteFlags::ALL);
             }
         }
     }

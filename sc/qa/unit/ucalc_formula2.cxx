@@ -15,6 +15,7 @@
 #include <tokenarray.hxx>
 #include <scopetools.hxx>
 #include <formulacell.hxx>
+#include <MatrixResizeGuard.hxx>
 #include <global.hxx>
 #include <docfunc.hxx>
 #include <tokenstringcontext.hxx>
@@ -5738,6 +5739,83 @@ CPPUNIT_TEST_FIXTURE(TestFormula2, testSpillMatrixResolveAfterBlockerDelete)
     CPPUNIT_ASSERT_EQUAL(30.0, m_pDoc->GetValue(ScAddress(0, 2, 0)));
     CPPUNIT_ASSERT_EQUAL(40.0, m_pDoc->GetValue(ScAddress(0, 3, 0)));
 
+    m_pDoc->DeleteTab(0);
+}
+
+CPPUNIT_TEST_FIXTURE(TestFormula2, testTdf173607CrossingDynamicArrays)
+{
+    sc::AutoCalcSwitch aACSwitch(*m_pDoc, true);
+    m_pDoc->InsertTab(0, u"Sheet1"_ustr);
+    ScDocFunc& rFunc = m_xDocShell->GetDocFunc();
+    ScMarkData aMark(m_pDoc->GetSheetLimits());
+    aMark.SelectOneTable(0);
+
+    // A2:C2 owns B2. The second SEQUENCE at B1 wants to spill into B1:B3.
+    const ScAddress aHorizontal(0, 1, 0), aVertical(1, 0, 0), aCrossing(1, 1, 0);
+    const ScAddress aDependent(5, 1, 0);
+    rFunc.EnterMatrix(ScRange(0, 1, 0, 2, 1, 0), &aMark, nullptr, u"=SEQUENCE(1;3;10)"_ustr,
+                      true, false, OUString(), formula::FormulaGrammar::GRAM_DEFAULT, true);
+    m_pDoc->SetString(aDependent, u"=B2*2"_ustr);
+    CPPUNIT_ASSERT_EQUAL(22.0, m_pDoc->GetValue(aDependent));
+    rFunc.EnterMatrix(ScRange(aVertical), &aMark, nullptr, u"=SEQUENCE(3;1;100)"_ustr, true,
+                      false, OUString(), formula::FormulaGrammar::GRAM_DEFAULT, true);
+
+    auto assertBlocked = [&]()
+    {
+        CPPUNIT_ASSERT_EQUAL(FormulaError::Spill, m_pDoc->GetErrCode(aVertical));
+        CPPUNIT_ASSERT_EQUAL(11.0, m_pDoc->GetValue(aCrossing));
+        CPPUNIT_ASSERT_EQUAL(22.0, m_pDoc->GetValue(aDependent));
+        CPPUNIT_ASSERT_EQUAL(CELLTYPE_NONE, m_pDoc->GetCellType(ScAddress(1, 2, 0)));
+    };
+    auto assertExpanded = [&]()
+    {
+        CPPUNIT_ASSERT_EQUAL(100.0, m_pDoc->GetValue(aVertical));
+        CPPUNIT_ASSERT_EQUAL(101.0, m_pDoc->GetValue(aCrossing));
+        CPPUNIT_ASSERT_EQUAL(102.0, m_pDoc->GetValue(ScAddress(1, 2, 0)));
+        CPPUNIT_ASSERT_EQUAL(202.0, m_pDoc->GetValue(aDependent));
+    };
+
+    // Unrelated edits must not cause the two arrays to trade ownership of B2.
+    assertBlocked();
+    rFunc.SetValueCell(ScAddress(6, 0, 0), 1.0, false);
+    assertBlocked();
+    rFunc.SetValueCell(ScAddress(6, 0, 0), 2.0, false);
+    assertBlocked();
+
+    aMark.SetMarkArea(ScRange(aHorizontal));
+    rFunc.DeleteContents(aMark, InsertDeleteFlags::CONTENTS, true, true);
+    assertExpanded();
+
+    // Undo restores A2:C2 before the previously expanded B1:B3 collapses.
+    SfxUndoManager* pUndoManager = m_pDoc->GetUndoManager();
+    CPPUNIT_ASSERT(pUndoManager);
+    pUndoManager->Undo();
+    assertBlocked();
+    pUndoManager->Redo();
+    assertExpanded();
+    m_pDoc->DeleteTab(0);
+}
+
+CPPUNIT_TEST_FIXTURE(TestFormula2, testTdf173607DeferredMatrixExpansion)
+{
+    sc::AutoCalcSwitch aACSwitch(*m_pDoc, true);
+    m_pDoc->InsertTab(0, u"Sheet1"_ustr);
+    ScMarkData aMark(m_pDoc->GetSheetLimits());
+    aMark.SelectOneTable(0);
+    const ScAddress aVertical(1, 0, 0);
+    {
+        sc::MatrixResizeGuard aGuard(*m_pDoc);
+        m_pDoc->InsertMatrixFormula(1, 0, 1, 0, aMark, u"=SEQUENCE(3;1;100)"_ustr, nullptr,
+                                    formula::FormulaGrammar::GRAM_DEFAULT, true);
+        CPPUNIT_ASSERT_EQUAL(100.0, m_pDoc->GetValue(aVertical));
+        CPPUNIT_ASSERT(m_pDoc->HasPendingMatrixResizes());
+
+        // A fixed-size matrix takes B2 after B1 was evaluated, before it expands.
+        m_pDoc->InsertMatrixFormula(0, 1, 2, 1, aMark, u"=SEQUENCE(1;3;10)"_ustr);
+    }
+    CPPUNIT_ASSERT_EQUAL(FormulaError::Spill, m_pDoc->GetErrCode(aVertical));
+    CPPUNIT_ASSERT_EQUAL(11.0, m_pDoc->GetValue(ScAddress(1, 1, 0)));
+    CPPUNIT_ASSERT_EQUAL(CELLTYPE_NONE, m_pDoc->GetCellType(ScAddress(1, 2, 0)));
     m_pDoc->DeleteTab(0);
 }
 

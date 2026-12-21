@@ -569,7 +569,7 @@ void ScDocShell::ResolveSpilledOutputs()
                     continue;
                 ScRefCellValue aCell(*m_pDocument, ScAddress(nCol, nRow, rPosition.Tab()));
                 if (aCell.getType() == CELLTYPE_FORMULA
-                    && aCell.getFormula()->GetMatrixFlag() == ScMatrixMode::Reference)
+                    && aCell.getFormula()->IsMatrixReferenceTo(rPosition))
                 {
                     m_pDocument->DeleteAreaTab(nCol, nRow, nCol, nRow, rPosition.Tab(),
                                                InsertDeleteFlags::ALL);

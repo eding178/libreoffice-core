@@ -11,6 +11,7 @@
 
 #include "scdllapi.h"
 
+#include <formula/errorcodes.hxx>
 #include <sal/types.h>
 #include <rtl/ustring.h>
 #include <rtl/ustring.hxx>
@@ -51,6 +52,7 @@ private:
 
     sal_uInt8 meType:3;
     bool mbStringInterned:1;
+    FormulaError meErrorCode = FormulaError::NONE;
 
     void DisposeString();
 
@@ -72,7 +74,8 @@ public:
     void SetRangeStart(double fVal);
     void SetRangeFirst();
     void SetRangeLast();
-    void SetErrorStringInterned( rtl_uString* pS );
+    void SetErrorStringInterned( rtl_uString* pS, FormulaError eError );
+    FormulaError GetErrorCode() const { return meType == Error ? meErrorCode : FormulaError::NONE; }
     bool IsCaseInsEqual(const ScDPItemData& r) const;
 
     // exact equality

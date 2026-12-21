@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document
+ xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+ xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+ office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+ <office:automatic-styles>
+  <style:style style:name="P1" style:family="paragraph">
+   <style:paragraph-properties fo:line-height="24pt"/>
+  </style:style>
+  <style:page-layout style:name="pm1">
+   <style:page-layout-properties fo:page-width="8in" fo:page-height="2in" fo:margin="0.25in"/>
+  </style:page-layout>
+ </office:automatic-styles>
+ <office:master-styles>
+  <style:master-page style:name="Standard" style:page-layout-name="pm1"/>
+ </office:master-styles>
+ <office:body>
+  <office:text>
+   <text:p/>
+   <text:section text:name="Section1">
+    <table:table table:name="Table1">
+     <table:table-column table:number-columns-repeated="2"/>
+     <table:table-row>
+      <table:table-cell>
+       <text:p text:style-name="P1">A1</text:p>
+       <text:p text:style-name="P1">A2</text:p>
+       <text:p text:style-name="P1">A3</text:p>
+       <text:p text:style-name="P1">A4</text:p>
+       <text:p text:style-name="P1">A5</text:p>
+       <text:p text:style-name="P1">A6</text:p>
+       <text:p text:style-name="P1">A7</text:p>
+       <text:p text:style-name="P1">A8</text:p>
+      </table:table-cell>
+      <table:table-cell>
+       <text:p text:style-name="P1">B1</text:p>
+       <text:p text:style-name="P1">B2</text:p>
+       <text:p text:style-name="P1">B3</text:p>
+       <text:p text:style-name="P1">B4</text:p>
+       <text:p text:style-name="P1">B5</text:p>
+       <text:p text:style-name="P1">B6</text:p>
+       <text:p text:style-name="P1">B7</text:p>
+       <text:p text:style-name="P1">B8</text:p>
+      </table:table-cell>
+     </table:table-row>
+    </table:table>
+    <text:p>End</text:p>
+   </text:section>
+  </office:text>
+ </office:body>
+</office:document>
