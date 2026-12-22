@@ -15,6 +15,7 @@
 #include <vcl/metaact.hxx>
 #include <editeng/unolingu.hxx>
 
+#include <swtypes.hxx>
 #include <wrtsh.hxx>
 #include <ndtxt.hxx>
 #include <rootfrm.hxx>
@@ -4006,6 +4007,10 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf174841)
     xmlDocUniquePtr pXmlDoc = dumpAndParse(dumper, *xMetaFile);
     CPPUNIT_ASSERT(pXmlDoc);
 
+    // A wide view centers the page. The metafile stores absolute positions, but the
+    // expected coordinates below assume the page starts at DOCUMENTBORDER.
+    const auto nPageOffset = pShell->GetVisArea(ASPECT_THUMBNAIL).Left() - DOCUMENTBORDER;
+
     // Find the text array action for the second non-empty (shrunk) line etc.
     int nArray = 0;
     for (size_t nAction = 0; nAction < xMetaFile->GetActionSize(); nAction++)
@@ -4024,7 +4029,7 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf174841)
                 // There should be 1 character, the hyphen of the first line
                 CPPUNIT_ASSERT_EQUAL(size_t(1), pDXArray.size());
 
-                auto nX = pTextArrayAction->GetPoint().X();
+                const auto nX = pTextArrayAction->GetPoint().X() - nPageOffset;
                 CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
                 CPPUNIT_ASSERT_GREATER(sal_Int32(10900), sal_Int32(nX));
             }
@@ -4038,7 +4043,7 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf174841)
 
                 // tdf#174839 fix exceeding hyphen
                 // This was 11203, now 10972
-                auto nX = pTextArrayAction->GetPoint().X();
+                const auto nX = pTextArrayAction->GetPoint().X() - nPageOffset;
                 CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
                 CPPUNIT_ASSERT_GREATER(sal_Int32(10900), sal_Int32(nX));
             }
@@ -4049,7 +4054,7 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf174841)
                 // There should be 1 character, the hyphen of the 4th line
                 CPPUNIT_ASSERT_EQUAL(size_t(1), pDXArray.size());
 
-                auto nX = pTextArrayAction->GetPoint().X();
+                const auto nX = pTextArrayAction->GetPoint().X() - nPageOffset;
                 CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
                 CPPUNIT_ASSERT_GREATER(sal_Int32(10900), sal_Int32(nX));
             }
@@ -4066,7 +4071,7 @@ CPPUNIT_TEST_FIXTURE(SwLayoutWriter3, testTdf174841)
                 CPPUNIT_ASSERT_EQUAL(u"-"_ustr, sLine);
 
                 // This is 10983 (and it was), the next array is for tdf#174840
-                auto nX = pTextArrayAction->GetPoint().X();
+                const auto nX = pTextArrayAction->GetPoint().X() - nPageOffset;
                 CPPUNIT_ASSERT_LESS(sal_Int32(11000), sal_Int32(nX));
                 CPPUNIT_ASSERT_GREATER(sal_Int32(10950), sal_Int32(nX));
             }
