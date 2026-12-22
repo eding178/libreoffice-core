@@ -11,6 +11,9 @@
 
 $(eval $(call chart2_import_test,2))
 
+# Label positions depend on the exact metrics of the Calibri fallback.
+$(eval $(call gb_CppunitTest_use_more_fonts,chart2_import2))
+
 $(eval $(call gb_CppunitTest_add_arguments,chart2_import2, \
     -env:arg-env=$(gb_Helper_LIBRARY_PATH_VAR)"$$$${$(gb_Helper_LIBRARY_PATH_VAR)+=$$$$$(gb_Helper_LIBRARY_PATH_VAR)}" \
 ))

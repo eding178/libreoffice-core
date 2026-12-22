@@ -1250,17 +1250,18 @@ CPPUNIT_TEST_FIXTURE(SdExportTest, testExplodedPdfHindi)
 
     xmlDocUniquePtr pXmlDoc = parseExportedFile();
 
-    // Check that the English text in here is correct at least
+    static constexpr OString sTitle(
+        "/office:document/office:body/office:drawing/draw:page/draw:g/draw:frame[3]/"
+        "draw:text-box/text:p[1]"_ostr);
+    assertXPath(pXmlDoc, sTitle, 1);
+    assertXPathContent(pXmlDoc, sTitle, u"FIRST-YEAR HINDI COURSE");
 
-    // ensure the expected content
-    assertXPathContent(pXmlDoc,
-                       "/office:document/office:body/office:drawing/draw:page/draw:g/draw:frame[3]/"
-                       "draw:text-box/text:p[@text:style-name='P4'][1]",
-                       u"FIRST-YEAR HINDI COURSE");
-
-    // ensure the expected font name
-    assertXPath(pXmlDoc, "/office:document/office:automatic-styles/style:style[@style:name='P4']/"
-                         "style:text-properties[@style:font-name='AcademyEngravedLetPlain']");
+    // The preceding Hindi runs may need separate styles for different letter spacing.
+    // Follow the title's own style reference instead of assuming it was assigned P4.
+    assertXPath(pXmlDoc,
+                "/office:document/office:automatic-styles/style:style[@style:name=" + sTitle
+                    + "/@text:style-name]/style:text-properties"
+                      "[@style:font-name='AcademyEngravedLetPlain']");
 }
 
 CPPUNIT_TEST_FIXTURE(SdExportTest, testExplodedPdfGrayscaleImageUnderInvisibleTest)
