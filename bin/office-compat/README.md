@@ -48,3 +48,5 @@ make -k check
 ```
 
 Las pruebas específicas cubren también E02, que distingue un error de tabla dinámica de un texto literal con la misma etiqueta traducida, y E03, que comprueba matrices superpuestas, ediciones ajenas, recálculo y deshacer. GitHub Actions ejecuta estas pruebas en la rama `compat/word-excel` y conserva los registros de compilación y los informes. La validación en Word y Excel de escritorio requiere una ejecución adicional con esas aplicaciones.
+
+En Linux, la integración continua utiliza el Python incluido en LibreOffice para PyUNO. Cada lote de interfaz dispone de 12 minutos. Si se agota ese tiempo sin que se haya registrado un fallo, se restaura el perfil inicial y se repite el lote completo una sola vez. El registro `done.log` conserva ambos intentos. Un error de la prueba o un segundo bloqueo hace fallar la ejecución.
