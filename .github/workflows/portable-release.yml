@@ -1,0 +1,128 @@
+name: Package and test Office Portable for Windows
+
+"on":
+  push:
+    branches: [compat/portable-win64]
+    paths:
+      - .github/workflows/portable-release.yml
+      - bin/office-portable/package.ps1
+      - bin/office-portable/test.ps1
+
+permissions: {}
+
+env:
+  BUILD_RUN: '51982253481'
+  BUILD_COMMIT: 7c05a0f7ecacaa0c24e1748be6a6b9bc4a0f1168
+  RELEASE_TAG: portable-win64-compat.1
+
+jobs:
+  package:
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            bin/office-compat
+            bin/office-portable
+
+      - name: Fetch the exact tested source revision's Windows binaries
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($build.head_sha -ne $env:BUILD_COMMIT -or $build.conclusion -ne 'success' -or
+              $build.path -ne '.github/workflows/portable-build.yml' -or
+              $build.head_repository.full_name -ne $env:GITHUB_REPOSITORY) {
+            throw 'Unexpected build origin or status'
+          }
+          gh run download $env:BUILD_RUN --repo $env:GITHUB_REPOSITORY -n native-windows-x64 -D C:\native
+
+      - name: Assemble portable x64 archive
+        shell: pwsh
+        run: |
+          ./bin/office-portable/package.ps1 -Source C:\native -OutDir C:\dist -Commit $env:BUILD_COMMIT
+
+      - name: Check relocation, profile isolation, Writer and Calc windows
+        shell: pwsh
+        timeout-minutes: 7
+        run: |
+          ./bin/office-portable/test.ps1 -Archive C:\dist\OfficePortable-Win-x64.zip -Commit $env:BUILD_COMMIT
+
+      - name: Run document checks on the relocated application
+        shell: pwsh
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $poppler = 'https://github.com/oschwartz10612/poppler-windows/releases/download/v26.09.0-0/Release-26.09.0-0.zip'
+          curl.exe -fsSL --retry 4 -o C:\poppler.zip $poppler
+          if ((Get-FileHash C:\poppler.zip).Hash -ne '7a6f256a0ddf7536182246a5733331bf4677cbcc34f4663774947ad34556c8d0') {
+            throw 'Poppler checksum mismatch'
+          }
+          Expand-Archive C:\poppler.zip C:\poppler
+          $env:PATH += ';C:\poppler\poppler-26.09.0\Library\bin'
+          python -m pip install -r bin/office-compat/requirements.txt
+          $env:GITHUB_SHA = $env:BUILD_COMMIT
+          python bin/office-compat/run.py --soffice 'C:\Office moved\program\soffice.com' --out C:\reports
+          $suite = [xml](Get-Content C:\reports\junit.xml -Raw)
+          if ($suite.testsuite.tests -ne 61 -or $suite.testsuite.failures -ne 0) {
+            throw 'Incomplete or failed document suite'
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-compatibility-report
+          path: |
+            C:\reports\**\*.json
+            C:\reports\junit.xml
+          retention-days: 14
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-portable
+          path: C:\dist\OfficePortable-Win-x64.zip*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: package
+    runs-on: ubuntu-24.04
+    if: github.repository == 'eding178/libreoffice-core' && github.ref == 'refs/heads/compat/portable-win64'
+    permissions:
+      actions: read
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - name: Publish the verified ZIP and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name verified-portable
+          file=OfficePortable-Win-x64.zip
+          sha256sum --check "$file.sha256"
+          unzip -tq "$file"
+          cat > notes.md <<EOF
+          Compilación experimental independiente de LibreOffice para Windows x64, sin firma digital. Incluye Writer y Calc, interfaz en español e inglés y las cinco correcciones de compatibilidad DOCX y XLSX.
+
+          Descarga **$file**, extrae el ZIP completo en una carpeta nueva con permiso de escritura y abre **Writer.cmd** o **Calc.cmd**. El perfil se guarda en Data/profile. Prueba primero con copias de los documentos. Cierra las ventanas antes de mover la carpeta.
+
+          La validación incluye el arranque en Windows, el cambio de ubicación y 61 comprobaciones de documentos. El paquete no incluye Java, ayuda sin conexión ni actualizaciones automáticas.
+
+          [Código compilado](https://github.com/$GH_REPO/tree/$BUILD_COMMIT) · [Compilación](https://github.com/$GH_REPO/actions/runs/$BUILD_RUN) · [Pruebas del ZIP](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          gh release create "$RELEASE_TAG" "$file" "$file.sha256" --target "$GITHUB_SHA" \
+            --title "Office Portable · Windows x64 · Compatibilidad DOCX y XLSX" \
+            --prerelease --notes-file notes.md
