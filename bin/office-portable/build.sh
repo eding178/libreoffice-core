@@ -6,7 +6,8 @@ set -eo pipefail
 for name in $(compgen -e); do
     case "$name" in
         HOME|USER|SHELL|PWD|SHLVL|LOGNAME|TMP*|TEMP|LANG|TERM|COMSPEC|OS|APPDATA|LOCALAPPDATA|ALLUSERSPROFILE|PROCESSOR_*|NUMBER_OF_PROCESSORS|PROGRAM*|Program*|CommonProgram*|SYSTEM*|System*|WINDIR|USER*|HOMEDRIVE|HOMEPATH|COMPUTERNAME|PUBLIC|PATHEXT|PATH|CYGWIN|_) ;;
-        *) unset "$name" ;;
+        # Cygwin's /etc/profile exports read-only shell state (PROFILEREAD).
+        *) [[ ${!name@a} == *r* ]] || unset "$name" ;;
     esac
 done
 export PATH="/opt/lo/bin:/usr/bin:/cygdrive/c/Windows/System32:/cygdrive/c/Windows:/cygdrive/c/Windows/System32/WindowsPowerShell/v1.0:/cygdrive/c/Windows/System32/Wbem"
