@@ -1,0 +1,75 @@
+name: Windows x64 portable build
+
+"on":
+  push:
+    branches: [compat/portable-win64]
+    paths:
+      - .github/workflows/portable-build.yml
+      - bin/office-portable/build.ps1
+      - bin/office-portable/build.sh
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 360
+    steps:
+      - name: Fetch source and pinned language resources at a short path
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+          git init C:\lo
+          Set-Location C:\lo
+          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 origin $env:GITHUB_SHA
+          git checkout --detach FETCH_HEAD
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected source revision' }
+          foreach ($module in 'translations','dictionaries') {
+            git config "submodule.$module.url" "https://github.com/LibreOffice/$module.git"
+          }
+          git submodule update --init --depth=1 --jobs=2 translations dictionaries
+          git submodule status
+          Get-PSDrive C
+
+      - name: Prepare the Windows build environment
+        shell: pwsh
+        run: C:\lo\bin\office-portable\build.ps1
+
+      - name: Configure Visual Studio x64
+        shell: pwsh
+        run: C:\cygwin64\bin\bash.exe --login /cygdrive/c/lo/bin/office-portable/build.sh configure
+
+      - name: Fetch and verify third-party source archives
+        shell: pwsh
+        run: C:\cygwin64\bin\bash.exe --login /cygdrive/c/lo/bin/office-portable/build.sh fetch
+
+      - name: Build LibreOffice for Windows
+        shell: pwsh
+        timeout-minutes: 325
+        run: C:\cygwin64\bin\bash.exe --login /cygdrive/c/lo/bin/office-portable/build.sh build
+
+      - name: Preserve the native build for separate packaging and verification
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-windows-x64
+          path: C:\lo\instdir
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 1
+          retention-days: 7
+
+      - name: Collect diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-build-logs
+          path: |
+            C:\lo\config.log
+            C:\lo\*.buildlog
+            C:\cygwin64\var\log\setup.log
+          retention-days: 7
