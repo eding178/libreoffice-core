@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   native:
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 360
     steps:
       - name: Fetch source and pinned language resources at a short path
@@ -29,11 +29,20 @@ jobs:
           git fetch --no-tags --depth=1 origin $env:GITHUB_SHA
           git checkout --detach FETCH_HEAD
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected source revision' }
+          # Fetch only the requested revision, not the current upstream branch.
           foreach ($module in 'translations','dictionaries') {
-            git config "submodule.$module.url" "https://github.com/LibreOffice/$module.git"
+            $rev = git rev-parse "HEAD:$module"
+            git init $module
+            git -C $module remote add origin "https://github.com/LibreOffice/$module.git"
+            if ($module -eq 'translations') {
+              git -C $module sparse-checkout set --cone source/es
+              git -C $module fetch --filter=blob:none --no-tags --depth=1 origin $rev
+            } else {
+              git -C $module fetch --no-tags --depth=1 origin $rev
+            }
+            git -C $module checkout --detach $rev
+            if ((git -C $module rev-parse HEAD) -ne $rev) { throw "Incorrect revision for $module" }
           }
-          git submodule update --init --depth=1 --jobs=2 translations dictionaries
-          git submodule status
           Get-PSDrive C
 
       - name: Prepare the Windows build environment
