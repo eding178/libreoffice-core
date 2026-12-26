@@ -30,7 +30,7 @@ case "$1" in
         perl autogen.sh --host=x86_64-pc-cygwin --with-visual-studio=2022 \
             --with-parallelism=4 --enable-pch=full --disable-dependency-tracking \
             --disable-ccache --disable-werror --disable-symbols --disable-optimized \
-            --disable-skia --disable-odk --without-dotnet --without-java \
+            --disable-odk --without-dotnet --without-java \
             --enable-python=fully-internal --without-lxml --disable-online-update \
             --disable-firebird-sdbc --disable-mariadb-sdbc --disable-postgresql-sdbc \
             --without-help --with-fonts --with-lang=es --with-myspell-dicts \
