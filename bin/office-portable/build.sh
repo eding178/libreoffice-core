@@ -1,13 +1,27 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 set -eo pipefail
-export PATH="/opt/lo/bin:/usr/bin:$PATH"
+# Windows runners inherit a large CI environment. Cygwin find -exec ... +
+# subtracts this environment twice from ARG_MAX when batching arguments.
+for name in $(compgen -e); do
+    case "$name" in
+        HOME|USER|SHELL|PWD|SHLVL|LOGNAME|TMP*|TEMP|LANG|TERM|COMSPEC|OS|APPDATA|LOCALAPPDATA|ALLUSERSPROFILE|PROCESSOR_*|NUMBER_OF_PROCESSORS|PROGRAM*|Program*|CommonProgram*|SYSTEM*|System*|WINDIR|USER*|HOMEDRIVE|HOMEPATH|COMPUTERNAME|PUBLIC|PATHEXT|PATH|CYGWIN|_) ;;
+        *) unset "$name" ;;
+    esac
+done
+export PATH="/opt/lo/bin:/usr/bin:/cygdrive/c/Windows/System32:/cygdrive/c/Windows:/cygdrive/c/Windows/System32/WindowsPowerShell/v1.0:/cygdrive/c/Windows/System32/Wbem"
 export COMSPEC='C:\Windows\System32\cmd.exe'
 export LANG=C.UTF-8
 cd /cygdrive/c/lo
 df -h .
+env | wc -c
 case "$1" in
     configure)
+        # A Windows checkout may be owned by the Administrators group.
+        for dir in "$PWD" "$PWD/translations" "$PWD/dictionaries"; do
+            git config --global --add safe.directory "$dir"
+        done
+        git rev-parse HEAD
         chmod +x /opt/lo/bin/*.exe
         make --version
         pkgconf-2.4.3.exe --version
