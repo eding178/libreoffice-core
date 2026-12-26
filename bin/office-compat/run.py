@@ -29,7 +29,7 @@ def generate(binary, out):
         fonts = sorted(
             set(subprocess.check_output(["fc-list", ":", "family"], text=True).splitlines())
         )
-    build = Path(binary).parent / "versionrc"
+    build = Path(binary).parent / ("version.ini" if os.name == "nt" else "versionrc")
     env = {
         "version": version,
         "commit": os.getenv("GITHUB_SHA"),

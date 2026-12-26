@@ -141,7 +141,7 @@ def execute(soffice, output, profile, input_docx):
         return dst
 
     def labels(pdf):
-        text = run(["pdftotext", "-layout", str(pdf), "-"])
+        text = run(["pdftotext", "-enc", "UTF-8", "-layout", str(pdf), "-"])
         return [[item, int(value)] for value, item in re.findall(r"(\d+)\.\s*(Item[A-Z]\d)", text)]
 
     results = {"version": run([soffice, "--version"]).strip(), "casos": {}}

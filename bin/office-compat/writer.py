@@ -209,7 +209,7 @@ def items(text):
 
 
 def pdf_info(path):
-    contents = subprocess.check_output(["pdftotext", "-layout", str(path), "-"]).decode("utf-8")
+    contents = subprocess.check_output(["pdftotext", "-enc", "UTF-8", "-layout", str(path), "-"]).decode("utf-8")
     pages = contents.rstrip("\f").split("\f")
     info = {"pages": len(pages)}
     if path.stem == "tdf174340":
